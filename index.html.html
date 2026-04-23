@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PT即戦力100本ノック</title>
+    <style>
+        /* スタイルは前回同様（一部最適化） */
+        body { font-family: sans-serif; background-color: #f0f2f5; padding: 10px; color: #333; }
+        .container { max-width: 650px; margin: auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .evidence-img { width: 100%; max-height: 300px; object-fit: contain; background: #eee; border-radius: 8px; margin-bottom: 15px; border: 1px solid #ddd; }
+        .question-box { background: #fff8f0; padding: 15px; border-radius: 8px; border: 1px solid #ffe0b2; margin-bottom: 20px; }
+        .question-text { font-weight: bold; font-size: 1.1rem; color: #000; }
+        .mode-badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; margin-bottom: 10px; }
+        .mode-eval { background: #3498db; color: white; }
+        .mode-dr { background: #e74c3c; color: white; }
+        .option { display: block; width: 100%; padding: 14px; margin-bottom: 10px; border: 2px solid #ddd; border-radius: 10px; cursor: pointer; text-align: left; background: #fff; color: #000; font-weight: bold; font-size: 1rem; }
+        .option:hover { background-color: #f8f9fa; border-color: #999; }
+        .result { padding: 15px; border-radius: 8px; margin-top: 15px; display: none; }
+        .correct { background-color: #d4edda; color: #155724; }
+        .wrong { background-color: #f8d7da; color: #721c24; }
+        #next-btn { background: #2c3e50; color: white; border: none; padding: 15px; border-radius: 8px; cursor: pointer; width: 100%; font-size: 1.1rem; font-weight: bold; margin-top: 10px; display: none; }
+        .progress { font-size: 0.8rem; color: #666; text-align: right; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="progress" id="progress-text"></div>
+    <h1>🏥 PT即戦力100本ノック</h1>
+    <img id="q-image" class="evidence-img" src="" alt="エビデンス画像">
+
+    <div id="quiz-section">
+        <div id="mode-display" class="mode-badge"></div>
+        <div class="question-box">
+            <div id="q-text" class="question-text"></div>
+        </div>
+        <div id="options-container"></div>
+        <div id="feedback" class="result"></div>
+        <button id="next-btn" onclick="handleNext()">次のステップへ →</button>
+    </div>
+
+    <div id="final-section" style="display:none; text-align: center;">
+        <h2>トレーニング完了！</h2>
+        <p id="final-score" style="font-size: 1.3rem; font-weight: bold;"></p>
+        <button onclick="location.reload()" style="padding: 15px 30px; border-radius: 8px; cursor:pointer; background: #3498db; color: white; border:none;">もう一度（問題をシャッフル）</button>
+    </div>
+</div>
+
+<script>
+    // 【ここに問題をどんどん追加してください】
+    // imgの名前はGitHubにアップしたファイル名と一字一句合わせてください。
+    const masterQuizData = [
+        {
+            eval: {
+                q: "【評価】膝前面痛。IMG_0630の第2層・第3層に位置し、痛み感作が強い組織は？",
+                img: "IMG_0630.PNG.png",
+                options: ["MCL", "IFP", "MM", "ACL"],
+                ans: 1,
+                info: "正解：IFP。伸展時の痛みはまずこれを疑います。"
+            },
+            dr: {
+                q: "【Dr.報告】IFP由来の痛みに対し、理学療法と併用して提案すべき処置は？",
+                options: ["安静", "注射またはLIPUS", "即手術", "全荷重禁止"],
+                ans: 1,
+                info: "正解：注射/LIPUS。Dr.への具体的な提案が信頼に繋がります。"
+            }
+        },
+        {
+            eval: {
+                q: "【評価】MRIで膝関節にBMLを確認。この組織の特徴は？",
+                img: "IMG_0639.PNG.png",
+                options: ["痛みと無関係", "OA進行因子", "自然治癒する", "触診不可"],
+                ans: 1,
+                info: "正解：OA進行因子。荷重コントロールが必須です。"
+            },
+            dr: {
+                q: "【Dr.報告】BMLへの有効な物理療法として、Dr.に何を打診しますか？",
+                options: ["ホットパック", "電気療法", "ESWT（体外衝撃波）", "牽引"],
+                ans: 2,
+                info: "正解：ESWT。IMG_0819の資料に基づいた提案を！"
+            }
+        },
+        // 100問までここに追加...
+    ];
+
+    // --- ここからプログラムの仕組み ---
+    let shuffledData = [];
+    let currentIdx = 0;
+    let isDrMode = false;
+    let score = 0;
+
+    // 配列をランダムに入れ替える関数（フィッシャー–イェーツのシャッフル）
+    function shuffleQuiz() {
+        shuffledData = [...masterQuizData];
+        for (let i = shuffledData.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffledData[i], shuffledData[j]] = [shuffledData[j], shuffledData[i]];
+        }
+    }
+
+    function loadStep() {
+        const set = shuffledData[currentIdx];
+        const data = isDrMode ? set.dr : set.eval;
+        
+        document.getElementById("progress-text").innerText = `全 ${shuffledData.length} セット中 ${currentIdx + 1} セット目`;
+        
+        const imgElement = document.getElementById("q-image");
+        if (set.eval.img) {
+            imgElement.src = set.eval.img;
+            imgElement.style.display = "block";
+        }
+
+        const modeBadge = document.getElementById("mode-display");
+        modeBadge.innerText = isDrMode ? "Step 2: Dr.への報告" : "Step 1: 組織評価";
+        modeBadge.className = "mode-badge " + (isDrMode ? "mode-dr" : "mode-eval");
+        
+        document.getElementById("q-text").innerText = data.q;
+        document.getElementById("feedback").style.display = "none";
+        document.getElementById("next-btn").style.display = "none";
+
+        const container = document.getElementById("options-container");
+        container.innerHTML = "";
+        data.options.forEach((opt, i) => {
+            const b = document.createElement("button");
+            b.className = "option";
+            b.innerText = (i + 1) + ". " + opt;
+            b.onclick = () => checkAnswer(i);
+            container.appendChild(b);
+        });
+    }
+
+    function checkAnswer(idx) {
+        const data = isDrMode ? shuffledData[currentIdx].dr : shuffledData[currentIdx].eval;
+        const feedback = document.getElementById("feedback");
+        feedback.style.display = "block";
+        
+        if (idx === data.ans) {
+            feedback.className = "result correct";
+            feedback.innerHTML = "<strong>正解！</strong><br>" + data.info;
+            score++;
+        } else {
+            feedback.className = "result wrong";
+            feedback.innerHTML = "<strong>不正解</strong><br>正解は：" + data.options[data.ans] + "<br>" + data.info;
+        }
+        
+        document.getElementById("next-btn").style.display = "block";
+        const btns = document.querySelectorAll(".option");
+        btns.forEach(b => b.disabled = true);
+    }
+
+    function handleNext() {
+        if (!isDrMode) {
+            isDrMode = true;
+            loadStep();
+        } else {
+            isDrMode = false;
+            currentIdx++;
+            if (currentIdx < shuffledData.length) {
+                loadStep();
+            } else {
+                showFinal();
+            }
+        }
+    }
+
+    function showFinal() {
+        document.getElementById("quiz-section").style.display = "none";
+        document.getElementById("q-image").style.display = "none";
+        document.getElementById("final-section").style.display = "block";
+        document.getElementById("final-score").innerText = `計 ${shuffledData.length * 2} 問中 ${score} 問正解！`;
+    }
+
+    // 初期起動
+    shuffleQuiz();
+    loadStep();
+</script>
+
+</body>
+</html>
